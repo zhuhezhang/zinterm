@@ -446,9 +446,23 @@ export component EditableCombo inherits HorizontalLayout {
     in property <string> placeholder;
     in-out property <string> value;
     in property <[string]> items;
+    // When enabled, typing opens the dropdown and filters suggestions.
+    in property <bool> searchable: false;
+    property <bool> restore-input-focus: false;
     callback accepted();   // Enter pressed in the field
     callback canceled();   // Esc pressed in the field (#140-3)
     spacing: 8px * Theme.ui-scale;
+
+    // PopupWindow activation can temporarily take keyboard focus. Restore it
+    // on the next event-loop turn so continuous typing keeps working.
+    restore-focus-timer := Timer {
+        interval: 0ms;
+        running: root.restore-input-focus;
+        triggered => {
+            root.restore-input-focus = false;
+            combo-input.focus();
+        }
+    }
 
     if root.label != "": Rectangle {
         width: root.label-width > 0px ? root.label-width : label-text.preferred-width;
@@ -492,6 +506,12 @@ export component EditableCombo inherits HorizontalLayout {
                 vertical-alignment: center;
                 single-line: true;
                 accepted => { root.accepted(); }
+                edited => {
+                    if (root.searchable && root.items.length > 0) {
+                        items-popup.show();
+                        root.restore-input-focus = true;
+                    }
+                }
                 key-pressed(e) => {
                     if (e.text == Key.Escape) { root.canceled(); accept }
                     else { reject }
@@ -546,31 +566,55 @@ export component EditableCombo inherits HorizontalLayout {
             x: 0;
             y: parent.height + 3px * Theme.ui-scale;
             width: parent.width;
+            height: min(items-list.preferred-height + 2px * Theme.ui-scale, 234px * Theme.ui-scale);
             Rectangle {
+                width: 100%;
+                height: 100%;
                 background: Theme.popup-bg-alt;
                 border-radius: Theme.radius-sm;
                 border-width: 1px * Theme.ui-scale;
                 border-color: Theme.border-subtle;
-                VerticalLayout {
-                    padding: 4px * Theme.ui-scale;
-                    spacing: 1px * Theme.ui-scale;
-                    for item in root.items: Rectangle {
-                        height: 28px * Theme.ui-scale;
-                        border-radius: Theme.radius-sm;
-                        background: item-ta.has-hover ? Theme.bg-hover : transparent;
-                        item-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.value = item; items-popup.close(); }
-                        }
 
-                        Text {
-                            x: 10px * Theme.ui-scale;
-                            width: parent.width - 20px * Theme.ui-scale;
-                            text: item;
-                            color: Theme.text-primary;
-                            font-size: Theme.fs-md;
-                            vertical-alignment: center;
-                            overflow: elide;
+                items-scroll := ScrollView {
+                    x: 1px * Theme.ui-scale;
+                    y: 1px * Theme.ui-scale;
+                    width: parent.width - 2px * Theme.ui-scale;
+                    height: parent.height - 2px * Theme.ui-scale;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                    vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+                    content-width: self.visible-width;
+                    content-height: items-list.preferred-height;
+
+                    items-list := VerticalLayout {
+                        width: items-scroll.visible-width;
+                        padding: 4px * Theme.ui-scale;
+                        // Hidden filtered rows have zero height. Layout spacing must
+                        // also be zero so filtered rows leave no residual gaps.
+                        spacing: 0px;
+                        for item in root.items: Rectangle {
+                            property <string> normalized-item: item.to-lowercase();
+                            property <string> normalized-query: root.value.to-lowercase();
+                            property <bool> matches-search: !root.searchable
+                                || self.normalized-query == ""
+                                || self.normalized-item.replace-all(self.normalized-query, "") != self.normalized-item;
+                            height: self.matches-search ? 28px * Theme.ui-scale : 0px;
+                            visible: self.matches-search;
+                            border-radius: Theme.radius-sm;
+                            background: item-ta.has-hover ? Theme.bg-hover : transparent;
+                            item-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.value = item; items-popup.close(); }
+                            }
+
+                            Text {
+                                x: 10px * Theme.ui-scale;
+                                width: parent.width - 20px * Theme.ui-scale;
+                                text: item;
+                                color: Theme.text-primary;
+                                font-size: Theme.fs-md;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
                         }
                     }
                 }

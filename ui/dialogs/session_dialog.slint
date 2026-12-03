@@ -504,6 +504,7 @@ export component SessionDialog inherits Rectangle {
                             placeholder: @tr("leave empty → root");
                             value <=> root.draft-group;
                             items: root.session-groups;
+                            searchable: true;
                             canceled => { root.cancel(); }
                         }
 
@@ -736,6 +737,7 @@ export component SessionDialog inherits Rectangle {
                                     placeholder: "COM3  /  /dev/ttyUSB0";
                                     value <=> root.draft-serial-port;
                                     items: root.serial-ports;
+                                    searchable: true;
                                     accepted => { root.emit-submit(true, true); }
                                     canceled => { root.cancel(); }
                                 }
