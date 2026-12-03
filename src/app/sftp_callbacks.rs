@@ -189,6 +189,7 @@ pub(super) fn wire_sftp_callbacks(
                 let tab_id = tab_id.to_string();
                 let remote_dir = remote_dir.to_string();
                 let sftp_handles = sftp_handles.clone();
+                let weak = weak.clone();
                 let owner = DialogOwner::of_weak(&weak);
                 std::thread::spawn(move || {
                     // The remote SFTP upload handles a file or a whole directory;
@@ -217,6 +218,7 @@ pub(super) fn wire_sftp_callbacks(
                             }
                         }
                     }
+                    let _ = weak.upgrade_in_event_loop(|w| w.set_download_open(true));
                 });
             },
         );
