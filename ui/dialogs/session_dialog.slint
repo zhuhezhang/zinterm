@@ -8,14 +8,37 @@ import {
     LabeledCombo,
     TooltipArea,
     BorderedTextArea,
+    MessageDialog,
 } from "../shared/widgets.slint";
+
+export struct SessionDraftErrors {
+    first-field: string,
+    name: string,
+    group: string,
+    host: string,
+    port: string,
+    username: string,
+    password: string,
+    private-key: string,
+    key-passphrase: string,
+    serial-port: string,
+    baud-rate: string,
+    data-bits: string,
+    stop-bits: string,
+    parity: string,
+    flow-control: string,
+    encoding: string,
+    shell: string,
+    working-directory: string,
+    form: string,
+}
 
 export struct SessionDraft {
     id: string,
     name: string,
     kind: string,      // "ssh" | "serial" | "telnet" | "local"
     host: string,
-    port: int,
+    port: string,
     user: string,
     auth: string,      // "password" | "key"
     password: string,
@@ -27,9 +50,9 @@ export struct SessionDraft {
     group: string,     // folder/group name ("" = root / ungrouped)
     // Serial-only (ignored unless kind == "serial")
     serial-port: string,
-    baud-rate: int,
-    data-bits: int,
-    stop-bits: int,
+    baud-rate: string,
+    data-bits: string,
+    stop-bits: string,
     parity: string,        // "none" | "odd" | "even" | "mark" | "space"
     flow-control: string,  // "none" | "xonxoff" | "rtscts" | "dsrdtr" (legacy: "software" | "hardware")
     encoding: string,
@@ -84,10 +107,6 @@ export component SessionDialog inherits Rectangle {
     in-out property <string> draft-host;
     in-out property <string> draft-port: "22";
     in-out property <string> draft-user;
-    // Set when Create/Save is pressed with an empty host (SSH/Telnet) (#110).
-    in-out property <bool> host-missing: false;
-    // Set when Create/Save is pressed with an empty serial port.
-    in-out property <bool> serial-port-missing: false;
     in-out property <string> draft-auth: "password";
     in-out property <string> draft-password;
     in-out property <string> draft-key-passphrase;
@@ -97,7 +116,7 @@ export component SessionDialog inherits Rectangle {
     // Legacy flag (kept for bindings); key path / pasted key are echoed as plaintext.
     in-out property <bool> draft-key-saved-inline: false;
     in-out property <string> draft-group;
-    in-out property <bool> group-invalid: false;
+    in-out property <SessionDraftErrors> errors;
     in property <[string]> session-groups;   // existing groups for the dropdown (#179)
     in-out property <string> draft-serial-port;
     in property <[string]> serial-ports;     // OS-enumerated ports for the editable combo
@@ -146,18 +165,76 @@ export component SessionDialog inherits Rectangle {
     callback pick-key-file();   // open a native file picker for the private key
     callback refresh-serial-ports();  // re-enumerate OS serial ports
 
+    function empty-errors() -> SessionDraftErrors {
+        return {
+            first-field: "", name: "", group: "", host: "", port: "",
+            username: "", password: "", private-key: "", key-passphrase: "",
+            serial-port: "", baud-rate: "", data-bits: "", stop-bits: "",
+            parity: "", flow-control: "", encoding: "", shell: "",
+            working-directory: "", form: "",
+        };
+    }
+
+    function error-text(code: string) -> string {
+        if (code == "") { return ""; }
+        if (code == "text-control") { return @tr("Must not contain line breaks or control characters"); }
+        if (code == "name-too-long") { return @tr("Name must be 128 characters or fewer"); }
+        if (code == "group-invalid") { return @tr("Group must not start or end with /, contain //, use default/system, or exceed the length limit"); }
+        if (code == "host-required") { return @tr("Please enter a host / IP address"); }
+        if (code == "host-invalid") { return @tr("Enter a hostname or IP address without protocol, path, user, or port"); }
+        if (code == "host-too-long") { return @tr("Host / IP must be 255 characters or fewer"); }
+        if (code == "port-invalid") { return @tr("Port must be an integer from 1 to 65535"); }
+        if (code == "username-too-long") { return @tr("Username must be 255 characters or fewer"); }
+        if (code == "secret-too-long") { return @tr("Secret is too long"); }
+        if (code == "private-key-too-large") { return @tr("Private key content is too large"); }
+        if (code == "private-key-not-found") { return @tr("Private key file does not exist or is not readable"); }
+        if (code == "serial-port-required") { return @tr("Please enter a serial port"); }
+        if (code == "serial-port-invalid") { return @tr("Serial port is invalid"); }
+        if (code == "baud-invalid") { return @tr("Baud rate must be an integer from 1 to 4000000"); }
+        if (code == "data-bits-invalid") { return @tr("Data bits must be 5, 6, 7, or 8"); }
+        if (code == "stop-bits-invalid") { return @tr("Stop bits must be 1 or 2"); }
+        if (code == "parity-invalid") { return @tr("Invalid parity setting"); }
+        if (code == "flow-invalid") { return @tr("Invalid flow control setting"); }
+        if (code == "encoding-invalid") { return @tr("Invalid terminal encoding"); }
+        if (code == "shell-invalid") { return @tr("Shell must not contain control characters and must be 1024 characters or fewer"); }
+        if (code == "shell-not-found") { return @tr("Shell executable does not exist"); }
+        if (code == "working-directory-invalid") { return @tr("Working directory is invalid"); }
+        if (code == "working-directory-not-found") { return @tr("Working directory does not exist"); }
+        if (code == "working-directory-not-directory") { return @tr("Working directory path is not a directory"); }
+        return @tr("Some session settings are invalid");
+    }
+
+    function first-error-text() -> string {
+        if (root.errors.name != "") { return root.error-text(root.errors.name); }
+        if (root.errors.group != "") { return root.error-text(root.errors.group); }
+        if (root.errors.host != "") { return root.error-text(root.errors.host); }
+        if (root.errors.port != "") { return root.error-text(root.errors.port); }
+        if (root.errors.username != "") { return root.error-text(root.errors.username); }
+        if (root.errors.password != "") { return root.error-text(root.errors.password); }
+        if (root.errors.private-key != "") { return root.error-text(root.errors.private-key); }
+        if (root.errors.key-passphrase != "") { return root.error-text(root.errors.key-passphrase); }
+        if (root.errors.serial-port != "") { return root.error-text(root.errors.serial-port); }
+        if (root.errors.baud-rate != "") { return root.error-text(root.errors.baud-rate); }
+        if (root.errors.data-bits != "") { return root.error-text(root.errors.data-bits); }
+        if (root.errors.stop-bits != "") { return root.error-text(root.errors.stop-bits); }
+        if (root.errors.parity != "") { return root.error-text(root.errors.parity); }
+        if (root.errors.flow-control != "") { return root.error-text(root.errors.flow-control); }
+        if (root.errors.encoding != "") { return root.error-text(root.errors.encoding); }
+        if (root.errors.shell != "") { return root.error-text(root.errors.shell); }
+        if (root.errors.working-directory != "") { return root.error-text(root.errors.working-directory); }
+        return root.error-text(root.errors.form);
+    }
+
     visible: is-open;
     background: #00000080;
 
-    // Clear required-field flags each time the dialog opens (#110).
+    // Clear validation state each time the dialog opens.
     // Host focus (search Enter) bumps host-focus-seq for the Host field.
     // Otherwise grab keyboard so Esc closes even with no input focused (#140-3).
     property <bool> grab-focus-pending: false;
     changed is-open => {
         if (self.is-open) {
-            self.host-missing = false;
-            self.serial-port-missing = false;
-            self.group-invalid = false;
+            self.errors = root.empty-errors();
             // Edit + saved secret at open → lock for this dialog lifetime.
             self.password-reveal-unlocked = !self.is-editing || self.draft-password == "";
             self.key-passphrase-reveal-unlocked = !self.is-editing || self.draft-key-passphrase == "";
@@ -171,7 +248,6 @@ export component SessionDialog inherits Rectangle {
             self.focus-host-on-open = false;
         }
     }
-    changed draft-group => { self.group-invalid = false; }
     grab-focus-timer := Timer {
         interval: 0ms;
         running: root.grab-focus-pending;
@@ -183,24 +259,12 @@ export component SessionDialog inherits Rectangle {
 
     // Shared validation + draft packing for the footer actions.
     function emit-submit(persist: bool, connect: bool) {
-        if (root.draft-kind != "serial" && root.draft-kind != "local" && root.draft-host == "") {
-            root.host-missing = true;
-            root.serial-port-missing = false;
-            return;
-        }
-        if (root.draft-kind == "serial" && root.draft-serial-port == "") {
-            root.serial-port-missing = true;
-            root.host-missing = false;
-            return;
-        }
-        root.host-missing = false;
-        root.serial-port-missing = false;
         root.submit({
             id: root.draft-id,
             name: root.draft-name,
             kind: root.draft-kind,
             host: root.draft-host,
-            port: root.draft-port.to-float(),
+            port: root.draft-port,
             user: root.draft-user,
             auth: root.draft-auth,
             password: root.draft-password,
@@ -211,9 +275,9 @@ export component SessionDialog inherits Rectangle {
             private-key-inline-mode: false,
             group: root.draft-group,
             serial-port: root.draft-serial-port,
-            baud-rate: root.draft-baud.to-float(),
-            data-bits: root.draft-data-bits.to-float(),
-            stop-bits: root.draft-stop-bits.to-float(),
+            baud-rate: root.draft-baud,
+            data-bits: root.draft-data-bits,
+            stop-bits: root.draft-stop-bits,
             parity: root.draft-parity,
             flow-control: root.draft-flow,
             encoding: root.draft-encoding,
@@ -511,18 +575,6 @@ export component SessionDialog inherits Rectangle {
                             canceled => { root.cancel(); }
                         }
 
-                        if root.group-invalid: HorizontalLayout {
-                            spacing: 8px * Theme.ui-scale;
-                            Text { width: root.form-label-width; }
-                            Text {
-                                text: @tr("Group must not start or end with /, contain //, or use default/system");
-                                color: Theme.danger;
-                                font-size: Theme.fs-sm;
-                                wrap: word-wrap;
-                                horizontal-stretch: 1;
-                            }
-                        }
-
                         // ── Local: shell / cwd / encoding ───────────────────────────────
                         if root.draft-kind == "local": LabeledInput {
                             input-background: Theme.bg-elevated;
@@ -570,20 +622,6 @@ export component SessionDialog inherits Rectangle {
                                 value <=> root.draft-port;
                                 horizontal-stretch: 1;
                                 canceled => { root.cancel(); }
-                            }
-                        }
-
-                        // Inline error when a host-less SSH/Telnet session is submitted (#110).
-                        if root.host-missing && root.draft-host == "" && root.draft-kind != "serial" && root.draft-kind != "local": HorizontalLayout {
-                            spacing: 8px * Theme.ui-scale;
-                            Text {
-                                width: root.form-label-width;
-                            }
-
-                            Text {
-                                text: @tr("Please enter a host / IP address");
-                                color: Theme.danger;
-                                font-size: Theme.fs-sm;
                             }
                         }
 
@@ -712,7 +750,6 @@ export component SessionDialog inherits Rectangle {
                                 }
                             }
                         }
-
                         // Passphrase for an *encrypted* private key (#90). Separate
                         // from the login password field above.
                         if root.draft-kind == "ssh" && root.draft-auth == "key": LabeledInput {
@@ -781,20 +818,6 @@ export component SessionDialog inherits Rectangle {
                             }
                         }
 
-                        // Inline error when a serial session is submitted without a port.
-                        if root.serial-port-missing && root.draft-serial-port == "" && root.draft-kind == "serial": HorizontalLayout {
-                            spacing: 8px * Theme.ui-scale;
-                            Text {
-                                width: root.form-label-width;
-                            }
-
-                            Text {
-                                text: @tr("Please enter a serial port");
-                                color: Theme.danger;
-                                font-size: Theme.fs-sm;
-                            }
-                        }
-
                         if root.draft-kind == "serial": EditableCombo {
                             label: @tr("Baud rate");
                             label-width: root.form-label-width;
@@ -822,7 +845,6 @@ export component SessionDialog inherits Rectangle {
                             ];
                             canceled => { root.cancel(); }
                         }
-
                         if root.draft-kind == "serial": HorizontalLayout {
                             spacing: 8px * Theme.ui-scale;
                             EditableCombo {
@@ -916,7 +938,6 @@ export component SessionDialog inherits Rectangle {
                                 model: ["UTF-8", "GBK", "Big5", "Shift_JIS", "EUC-KR", "Windows-1252"];
                             }
                         }
-
                         // ── Optional panels (SFTP for SSH; quick commands for all kinds) ─
                         HorizontalLayout {
                             spacing: 8px * Theme.ui-scale;
@@ -1105,5 +1126,15 @@ export component SessionDialog inherits Rectangle {
                 }
             }
         }  // FocusScope
+    }
+
+    MessageDialog {
+        width: 100%;
+        height: 100%;
+        is-open: root.errors.first-field != "";
+        title: @tr("Invalid session settings");
+        message: root.first-error-text();
+        dismiss-on-backdrop: false;
+        dismissed => { root.errors = root.empty-errors(); }
     }
 }

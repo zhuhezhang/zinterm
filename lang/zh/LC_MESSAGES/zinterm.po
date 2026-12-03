@@ -66,6 +66,78 @@ msgstr "留空 → 根目录"
 msgid "Group must not start or end with /, contain //, or use default/system"
 msgstr "分组不能以 / 开头或结尾，不能包含 //，也不能使用 default/system"
 
+msgid "Must not contain line breaks or control characters"
+msgstr "不能包含换行符或控制字符"
+
+msgid "Name must be 128 characters or fewer"
+msgstr "名称不能超过 128 个字符"
+
+msgid "Group must not start or end with /, contain //, use default/system, or exceed the length limit"
+msgstr "分组不能以 / 开头或结尾，不能包含 //、使用 default/system 或超过长度限制"
+
+msgid "Enter a hostname or IP address without protocol, path, user, or port"
+msgstr "请输入不带协议、路径、用户名或端口的主机名或 IP 地址"
+
+msgid "Host / IP must be 255 characters or fewer"
+msgstr "主机名或 IP 地址不能超过 255 个字符"
+
+msgid "Port must be an integer from 1 to 65535"
+msgstr "端口必须是 1 到 65535 之间的整数"
+
+msgid "Username must be 255 characters or fewer"
+msgstr "用户名不能超过 255 个字符"
+
+msgid "Secret is too long"
+msgstr "密码或口令过长"
+
+msgid "Private key content is too large"
+msgstr "私钥内容过大"
+
+msgid "Private key file does not exist or is not readable"
+msgstr "私钥文件不存在或无法读取"
+
+msgid "Serial port is invalid"
+msgstr "串口名称无效"
+
+msgid "Baud rate must be an integer from 1 to 4000000"
+msgstr "波特率必须是 1 到 4000000 之间的整数"
+
+msgid "Data bits must be 5, 6, 7, or 8"
+msgstr "数据位必须是 5、6、7 或 8"
+
+msgid "Stop bits must be 1 or 2"
+msgstr "停止位必须是 1 或 2"
+
+msgid "Invalid parity setting"
+msgstr "校验位设置无效"
+
+msgid "Invalid flow control setting"
+msgstr "流控设置无效"
+
+msgid "Invalid terminal encoding"
+msgstr "终端编码无效"
+
+msgid "Shell must not contain control characters and must be 1024 characters or fewer"
+msgstr "Shell 不能包含控制字符且不能超过 1024 个字符"
+
+msgid "Shell executable does not exist"
+msgstr "Shell 可执行文件不存在"
+
+msgid "Working directory is invalid"
+msgstr "工作目录无效"
+
+msgid "Working directory does not exist"
+msgstr "工作目录不存在"
+
+msgid "Working directory path is not a directory"
+msgstr "工作目录路径不是目录"
+
+msgid "Some session settings are invalid"
+msgstr "部分会话设置无效"
+
+msgid "Invalid session settings"
+msgstr "会话设置无效"
+
 msgid "leave empty → system default"
 msgstr "留空 → 系统默认"
 

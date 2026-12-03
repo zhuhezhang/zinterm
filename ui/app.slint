@@ -17,7 +17,7 @@ import "fonts/MaterialIcons-Regular.ttf";
 import { Theme } from "shared/theme.slint";
 import { TabInfo } from "shell/tabs.slint";
 import { SessionInfo } from "types/session.slint";
-import { SessionDraft } from "dialogs/session_dialog.slint";
+import { SessionDraft, SessionDraftErrors } from "dialogs/session_dialog.slint";
 import { QuickCmd, HistoryViewItem } from "types/terminal.slint";
 import { SftpEntry, SftpTreeNode } from "terminal/sftp_panel.slint";
 import { OutputRuleItem, AlgorithmOptionRow } from "types/settings.slint";
@@ -49,6 +49,7 @@ import {
 export {
     SessionInfo,
     SessionDraft,
+    SessionDraftErrors,
     TabInfo,
     SftpEntry,
     SftpTreeNode,
@@ -606,7 +607,7 @@ export component AppWindow inherits Window {
     in-out property <bool> dialog-key-inline-mode: false;
     in-out property <bool> dialog-key-saved-inline: false;
     in-out property <string> dialog-group;
-    in-out property <bool> dialog-group-invalid: false;
+    in-out property <SessionDraftErrors> dialog-errors;
     // Existing group names (from Rust) for the dialog's group dropdown (#179).
     in property <[string]> session-groups;
     in-out property <string> dialog-kind: "ssh";
@@ -1277,7 +1278,7 @@ export component AppWindow inherits Window {
         dialog-flow <=> root.dialog-flow;
         dialog-focus-host <=> root.dialog-focus-host;
         dialog-group <=> root.dialog-group;
-        dialog-group-invalid <=> root.dialog-group-invalid;
+        dialog-errors <=> root.dialog-errors;
         dialog-host <=> root.dialog-host;
         dialog-id <=> root.dialog-id;
         dialog-key-inline <=> root.dialog-key-inline;

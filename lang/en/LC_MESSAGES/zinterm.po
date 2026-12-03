@@ -66,6 +66,78 @@ msgstr "leave empty → root"
 msgid "Group must not start or end with /, contain //, or use default/system"
 msgstr "Group must not start or end with /, contain //, or use default/system"
 
+msgid "Must not contain line breaks or control characters"
+msgstr "Must not contain line breaks or control characters"
+
+msgid "Name must be 128 characters or fewer"
+msgstr "Name must be 128 characters or fewer"
+
+msgid "Group must not start or end with /, contain //, use default/system, or exceed the length limit"
+msgstr "Group must not start or end with /, contain //, use default/system, or exceed the length limit"
+
+msgid "Enter a hostname or IP address without protocol, path, user, or port"
+msgstr "Enter a hostname or IP address without protocol, path, user, or port"
+
+msgid "Host / IP must be 255 characters or fewer"
+msgstr "Host / IP must be 255 characters or fewer"
+
+msgid "Port must be an integer from 1 to 65535"
+msgstr "Port must be an integer from 1 to 65535"
+
+msgid "Username must be 255 characters or fewer"
+msgstr "Username must be 255 characters or fewer"
+
+msgid "Secret is too long"
+msgstr "Secret is too long"
+
+msgid "Private key content is too large"
+msgstr "Private key content is too large"
+
+msgid "Private key file does not exist or is not readable"
+msgstr "Private key file does not exist or is not readable"
+
+msgid "Serial port is invalid"
+msgstr "Serial port is invalid"
+
+msgid "Baud rate must be an integer from 1 to 4000000"
+msgstr "Baud rate must be an integer from 1 to 4000000"
+
+msgid "Data bits must be 5, 6, 7, or 8"
+msgstr "Data bits must be 5, 6, 7, or 8"
+
+msgid "Stop bits must be 1 or 2"
+msgstr "Stop bits must be 1 or 2"
+
+msgid "Invalid parity setting"
+msgstr "Invalid parity setting"
+
+msgid "Invalid flow control setting"
+msgstr "Invalid flow control setting"
+
+msgid "Invalid terminal encoding"
+msgstr "Invalid terminal encoding"
+
+msgid "Shell must not contain control characters and must be 1024 characters or fewer"
+msgstr "Shell must not contain control characters and must be 1024 characters or fewer"
+
+msgid "Shell executable does not exist"
+msgstr "Shell executable does not exist"
+
+msgid "Working directory is invalid"
+msgstr "Working directory is invalid"
+
+msgid "Working directory does not exist"
+msgstr "Working directory does not exist"
+
+msgid "Working directory path is not a directory"
+msgstr "Working directory path is not a directory"
+
+msgid "Some session settings are invalid"
+msgstr "Some session settings are invalid"
+
+msgid "Invalid session settings"
+msgstr "Invalid session settings"
+
 msgid "leave empty → system default"
 msgstr "leave empty → system default"
 

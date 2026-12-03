@@ -1,6 +1,520 @@
 use super::*;
 
-pub(super) fn session_from_draft(draft: &SessionDraft) -> Session {
+#[derive(Debug, Clone, Copy)]
+struct ValidatedSessionNumbers {
+    port: u16,
+    baud_rate: u32,
+    data_bits: u8,
+    stop_bits: u8,
+}
+
+fn set_draft_error(
+    slot: &mut SharedString,
+    first_field: &mut SharedString,
+    field: &'static str,
+    code: &'static str,
+) {
+    *slot = code.into();
+    if first_field.is_empty() {
+        *first_field = field.into();
+    }
+}
+
+fn contains_forbidden_control(value: &str) -> bool {
+    value.chars().any(char::is_control)
+}
+
+fn parse_required_number<T>(raw: &str) -> Option<T>
+where
+    T: std::str::FromStr,
+{
+    let value = raw.trim();
+    (!value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| value.parse::<T>().ok())
+        .flatten()
+}
+
+fn is_valid_host_syntax(raw: &str) -> bool {
+    let host = raw.trim();
+    if host.is_empty()
+        || contains_forbidden_control(host)
+        || host.chars().any(char::is_whitespace)
+        || host.contains("://")
+        || host.contains('/')
+        || host.contains('@')
+    {
+        return false;
+    }
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .unwrap_or(host);
+    if unbracketed.parse::<std::net::IpAddr>().is_ok() {
+        return !host.contains('[') || (host.starts_with('[') && host.ends_with(']'));
+    }
+    if host.contains(':') || host.contains('[') || host.contains(']') {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.chars().count() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'))
+    })
+}
+
+fn expand_home_path(raw: &str) -> std::path::PathBuf {
+    let value = raw.trim();
+    if value == "~" {
+        if let Some(home) = directories::UserDirs::new() {
+            return home.home_dir().to_path_buf();
+        }
+    } else if let Some(rest) = value.strip_prefix("~/") {
+        if let Some(home) = directories::UserDirs::new() {
+            return home.home_dir().join(rest);
+        }
+    }
+    std::path::PathBuf::from(value)
+}
+
+fn validate_session_draft(
+    draft: &SessionDraft,
+    connect: bool,
+) -> Result<ValidatedSessionNumbers, SessionDraftErrors> {
+    let mut errors = SessionDraftErrors::default();
+
+    let kind = draft.kind.as_ref();
+    if !matches!(kind, "ssh" | "telnet" | "serial" | "local") {
+        set_draft_error(
+            &mut errors.form,
+            &mut errors.first_field,
+            "form",
+            "kind-invalid",
+        );
+    }
+
+    let name = draft.name.trim();
+    if contains_forbidden_control(name) {
+        set_draft_error(
+            &mut errors.name,
+            &mut errors.first_field,
+            "name",
+            "text-control",
+        );
+    } else if name.chars().count() > 128 {
+        set_draft_error(
+            &mut errors.name,
+            &mut errors.first_field,
+            "name",
+            "name-too-long",
+        );
+    }
+
+    let group = draft.group.trim();
+    if !is_valid_group_path(group)
+        || group.chars().count() > 255
+        || group
+            .split('/')
+            .any(|part| part.trim().chars().count() > 64)
+        || contains_forbidden_control(group)
+    {
+        set_draft_error(
+            &mut errors.group,
+            &mut errors.first_field,
+            "group",
+            "group-invalid",
+        );
+    }
+
+    if matches!(kind, "ssh" | "telnet") {
+        let host = draft.host.trim();
+        if host.is_empty() {
+            set_draft_error(
+                &mut errors.host,
+                &mut errors.first_field,
+                "host",
+                "host-required",
+            );
+        } else if host.chars().count() > 255 {
+            set_draft_error(
+                &mut errors.host,
+                &mut errors.first_field,
+                "host",
+                "host-too-long",
+            );
+        } else if !is_valid_host_syntax(host) {
+            set_draft_error(
+                &mut errors.host,
+                &mut errors.first_field,
+                "host",
+                "host-invalid",
+            );
+        }
+
+        let default_port = if kind == "telnet" { 23 } else { 22 };
+        let port = if draft.port.trim().is_empty() {
+            Some(default_port)
+        } else {
+            parse_required_number::<u16>(&draft.port).filter(|port| *port > 0)
+        };
+        if port.is_none() {
+            set_draft_error(
+                &mut errors.port,
+                &mut errors.first_field,
+                "port",
+                "port-invalid",
+            );
+        }
+    }
+
+    if kind == "ssh" {
+        let auth: &str = draft.auth.as_ref();
+        let user = draft.user.trim();
+        if contains_forbidden_control(user) {
+            set_draft_error(
+                &mut errors.username,
+                &mut errors.first_field,
+                "username",
+                "text-control",
+            );
+        } else if user.chars().count() > 255 {
+            set_draft_error(
+                &mut errors.username,
+                &mut errors.first_field,
+                "username",
+                "username-too-long",
+            );
+        }
+        if !matches!(auth, "password" | "key") {
+            set_draft_error(
+                &mut errors.form,
+                &mut errors.first_field,
+                "form",
+                "auth-invalid",
+            );
+        }
+        if draft.password.len() > 16 * 1024 {
+            set_draft_error(
+                &mut errors.password,
+                &mut errors.first_field,
+                "password",
+                "secret-too-long",
+            );
+        }
+        if draft.key_passphrase.len() > 16 * 1024 {
+            set_draft_error(
+                &mut errors.key_passphrase,
+                &mut errors.first_field,
+                "key-passphrase",
+                "secret-too-long",
+            );
+        }
+        if draft.private_key_inline.len() > 1024 * 1024 {
+            set_draft_error(
+                &mut errors.private_key,
+                &mut errors.first_field,
+                "private-key",
+                "private-key-too-large",
+            );
+        } else if connect && auth == "key" {
+            let key = draft.private_key_inline.trim();
+            if !key.is_empty() && !crate::config::looks_like_private_key_content(key) {
+                let normalized = key.replace('\\', "/");
+                let without_public = normalized.strip_suffix(".pub").unwrap_or(&normalized);
+                let path = expand_home_path(without_public);
+                if !path.is_file() {
+                    set_draft_error(
+                        &mut errors.private_key,
+                        &mut errors.first_field,
+                        "private-key",
+                        "private-key-not-found",
+                    );
+                }
+            }
+        }
+    }
+
+    let mut baud_rate = 9_600;
+    let mut data_bits = 8;
+    let mut stop_bits = 1;
+    if kind == "serial" {
+        let serial_port = draft.serial_port.trim();
+        if serial_port.is_empty() {
+            set_draft_error(
+                &mut errors.serial_port,
+                &mut errors.first_field,
+                "serial-port",
+                "serial-port-required",
+            );
+        } else if contains_forbidden_control(serial_port) || serial_port.chars().count() > 512 {
+            set_draft_error(
+                &mut errors.serial_port,
+                &mut errors.first_field,
+                "serial-port",
+                "serial-port-invalid",
+            );
+        }
+
+        if !draft.baud_rate.trim().is_empty() {
+            match parse_required_number::<u32>(&draft.baud_rate)
+                .filter(|rate| (1..=4_000_000).contains(rate))
+            {
+                Some(rate) => baud_rate = rate,
+                None => set_draft_error(
+                    &mut errors.baud_rate,
+                    &mut errors.first_field,
+                    "baud-rate",
+                    "baud-invalid",
+                ),
+            }
+        }
+        if !draft.data_bits.trim().is_empty() {
+            match parse_required_number::<u8>(&draft.data_bits)
+                .filter(|bits| (5..=8).contains(bits))
+            {
+                Some(bits) => data_bits = bits,
+                None => set_draft_error(
+                    &mut errors.data_bits,
+                    &mut errors.first_field,
+                    "data-bits",
+                    "data-bits-invalid",
+                ),
+            }
+        }
+        if !draft.stop_bits.trim().is_empty() {
+            match parse_required_number::<u8>(&draft.stop_bits).filter(|bits| matches!(bits, 1 | 2))
+            {
+                Some(bits) => stop_bits = bits,
+                None => set_draft_error(
+                    &mut errors.stop_bits,
+                    &mut errors.first_field,
+                    "stop-bits",
+                    "stop-bits-invalid",
+                ),
+            }
+        }
+        if !matches!(
+            draft.parity.as_ref(),
+            "None" | "Odd" | "Even" | "Mark" | "Space"
+        ) {
+            set_draft_error(
+                &mut errors.parity,
+                &mut errors.first_field,
+                "parity",
+                "parity-invalid",
+            );
+        }
+        if !matches!(
+            draft.flow_control.as_ref(),
+            "None" | "Xon/Xoff" | "Rts/Cts" | "Dsr/Dtr"
+        ) {
+            set_draft_error(
+                &mut errors.flow_control,
+                &mut errors.first_field,
+                "flow-control",
+                "flow-invalid",
+            );
+        }
+    }
+
+    if kind == "local" {
+        let shell = draft.shell.trim();
+        if contains_forbidden_control(shell) || shell.chars().count() > 1024 {
+            set_draft_error(
+                &mut errors.shell,
+                &mut errors.first_field,
+                "shell",
+                "shell-invalid",
+            );
+        } else if connect
+            && !shell.is_empty()
+            && std::path::Path::new(shell).components().count() > 1
+        {
+            if !expand_home_path(shell).is_file() {
+                set_draft_error(
+                    &mut errors.shell,
+                    &mut errors.first_field,
+                    "shell",
+                    "shell-not-found",
+                );
+            }
+        }
+
+        let cwd = draft.working_directory.trim();
+        if contains_forbidden_control(cwd) || cwd.chars().count() > 4096 {
+            set_draft_error(
+                &mut errors.working_directory,
+                &mut errors.first_field,
+                "working-directory",
+                "working-directory-invalid",
+            );
+        } else if connect && !cwd.is_empty() {
+            let path = expand_home_path(cwd);
+            if !path.exists() {
+                set_draft_error(
+                    &mut errors.working_directory,
+                    &mut errors.first_field,
+                    "working-directory",
+                    "working-directory-not-found",
+                );
+            } else if !path.is_dir() {
+                set_draft_error(
+                    &mut errors.working_directory,
+                    &mut errors.first_field,
+                    "working-directory",
+                    "working-directory-not-directory",
+                );
+            }
+        }
+    }
+
+    if !matches!(
+        draft.encoding.as_ref(),
+        "UTF-8" | "GBK" | "Big5" | "Shift_JIS" | "EUC-KR" | "Windows-1252"
+    ) {
+        set_draft_error(
+            &mut errors.encoding,
+            &mut errors.first_field,
+            "encoding",
+            "encoding-invalid",
+        );
+    }
+    if !matches!(draft.backspace_mode.as_ref(), "auto" | "del" | "bs") {
+        set_draft_error(
+            &mut errors.form,
+            &mut errors.first_field,
+            "form",
+            "backspace-invalid",
+        );
+    }
+
+    if !errors.first_field.is_empty() {
+        return Err(errors);
+    }
+
+    let port = if matches!(kind, "ssh" | "telnet") {
+        if draft.port.trim().is_empty() {
+            if kind == "telnet" {
+                23
+            } else {
+                22
+            }
+        } else {
+            draft.port.trim().parse().expect("validated port")
+        }
+    } else {
+        0
+    };
+    Ok(ValidatedSessionNumbers {
+        port,
+        baud_rate,
+        data_bits,
+        stop_bits,
+    })
+}
+
+#[cfg(test)]
+mod draft_validation_tests {
+    use super::*;
+
+    fn valid_ssh_draft() -> SessionDraft {
+        let mut draft = SessionDraft::default();
+        draft.kind = "ssh".into();
+        draft.host = "example.com".into();
+        draft.port = "22".into();
+        draft.auth = "password".into();
+        draft.encoding = "UTF-8".into();
+        draft.backspace_mode = "auto".into();
+        draft
+    }
+
+    #[test]
+    fn blank_network_port_uses_protocol_default() {
+        let mut ssh = valid_ssh_draft();
+        ssh.port = "".into();
+        assert_eq!(validate_session_draft(&ssh, false).unwrap().port, 22);
+
+        ssh.kind = "telnet".into();
+        assert_eq!(validate_session_draft(&ssh, false).unwrap().port, 23);
+    }
+
+    #[test]
+    fn invalid_network_ports_are_rejected_instead_of_defaulted() {
+        for port in ["0", "65536", "22.5", "+22", "abc"] {
+            let mut draft = valid_ssh_draft();
+            draft.port = port.into();
+            let errors = validate_session_draft(&draft, false).unwrap_err();
+            assert_eq!(errors.port.as_str(), "port-invalid", "port={port:?}");
+        }
+    }
+
+    #[test]
+    fn host_and_group_validation_report_the_first_invalid_field() {
+        let mut draft = valid_ssh_draft();
+        draft.group = "/prod".into();
+        draft.host = "ssh://example.com".into();
+        let errors = validate_session_draft(&draft, false).unwrap_err();
+        assert_eq!(errors.first_field.as_str(), "group");
+        assert_eq!(errors.group.as_str(), "group-invalid");
+        assert_eq!(errors.host.as_str(), "host-invalid");
+    }
+
+    #[test]
+    fn serial_numbers_use_defaults_only_when_blank() {
+        let mut draft = SessionDraft::default();
+        draft.kind = "serial".into();
+        draft.serial_port = "/dev/ttyUSB0".into();
+        draft.parity = "None".into();
+        draft.flow_control = "None".into();
+        draft.encoding = "UTF-8".into();
+        draft.backspace_mode = "auto".into();
+
+        let numbers = validate_session_draft(&draft, false).unwrap();
+        assert_eq!(numbers.baud_rate, 9_600);
+        assert_eq!(numbers.data_bits, 8);
+        assert_eq!(numbers.stop_bits, 1);
+
+        draft.data_bits = "9".into();
+        let errors = validate_session_draft(&draft, false).unwrap_err();
+        assert_eq!(errors.data_bits.as_str(), "data-bits-invalid");
+    }
+
+    #[test]
+    fn connect_checks_local_working_directory_but_save_allows_future_path() {
+        let mut draft = SessionDraft::default();
+        draft.kind = "local".into();
+        draft.working_directory = "/path/that/does/not/exist/zinterm".into();
+        draft.encoding = "UTF-8".into();
+        draft.backspace_mode = "auto".into();
+
+        assert!(validate_session_draft(&draft, false).is_ok());
+        let errors = validate_session_draft(&draft, true).unwrap_err();
+        assert_eq!(
+            errors.working_directory.as_str(),
+            "working-directory-not-found"
+        );
+    }
+
+    #[test]
+    fn session_creation_trims_non_secret_fields_but_preserves_password() {
+        let mut draft = valid_ssh_draft();
+        draft.name = "  Production  ".into();
+        draft.host = "  example.com  ".into();
+        draft.user = "  deploy  ".into();
+        draft.password = " secret ".into();
+        let numbers = validate_session_draft(&draft, false).unwrap();
+        let session = session_from_draft(&draft, numbers);
+        assert_eq!(session.name, "Production");
+        assert_eq!(session.host, "example.com");
+        assert_eq!(session.user, "deploy");
+        assert_eq!(session.password.as_str(), " secret ");
+    }
+}
+
+fn session_from_draft(draft: &SessionDraft, numbers: ValidatedSessionNumbers) -> Session {
     let id = draft.id.to_string();
     let auth = AuthMethod::from_str(draft.auth.as_ref());
 
@@ -44,7 +558,7 @@ pub(super) fn session_from_draft(draft: &SessionDraft) -> Session {
     // user@host, or just the host when no username was given (#110).
     let auto_name = match kind {
         crate::config::SessionKind::Serial => {
-            format!("{} @{}", draft.serial_port, draft.baud_rate)
+            format!("{} @{}", draft.serial_port.trim(), numbers.baud_rate)
         }
         crate::config::SessionKind::Local => {
             let shell = draft.shell.trim();
@@ -61,42 +575,41 @@ pub(super) fn session_from_draft(draft: &SessionDraft) -> Session {
         _ if draft.user.trim().is_empty() => draft.host.to_string(),
         _ => format!("{}@{}", draft.user, draft.host),
     };
-    // Telnet defaults to port 23, SSH to 22; serial/local ignore port.
-    let default_port = if kind == crate::config::SessionKind::Telnet {
-        23
-    } else {
-        22
-    };
     let mut session = Session {
         id,
-        name: if draft.name.is_empty() {
+        name: if draft.name.trim().is_empty() {
             auto_name
         } else {
-            draft.name.to_string()
+            draft.name.trim().to_string()
         },
-        host: draft.host.to_string(),
-        port: if draft.port <= 0 {
-            default_port
-        } else {
-            draft.port as u16
-        },
-        user: draft.user.to_string(),
+        host: draft
+            .host
+            .trim()
+            .strip_prefix('[')
+            .and_then(|host| host.strip_suffix(']'))
+            .unwrap_or(draft.host.trim())
+            .to_string(),
+        port: numbers.port,
+
+        user: draft.user.trim().to_string(),
         auth,
         password,
         key_passphrase,
         private_key,
         last_used: None,
-        group: draft.group.trim().to_string(),
+        group: draft
+            .group
+            .trim()
+            .split('/')
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join("/"),
         kind,
         saved_at: 0,
-        serial_port: draft.serial_port.to_string(),
-        baud_rate: if draft.baud_rate <= 0 {
-            9_600
-        } else {
-            draft.baud_rate as u32
-        },
-        data_bits: draft.data_bits as u8,
-        stop_bits: draft.stop_bits as u8,
+        serial_port: draft.serial_port.trim().to_string(),
+        baud_rate: numbers.baud_rate,
+        data_bits: numbers.data_bits,
+        stop_bits: numbers.stop_bits,
         parity: normalize_parity(&draft.parity),
         flow_control: normalize_flow_control(&draft.flow_control),
         encoding: if draft.encoding.trim().is_empty() {
@@ -105,8 +618,14 @@ pub(super) fn session_from_draft(draft: &SessionDraft) -> Session {
             draft.encoding.to_string()
         },
         backspace_mode: normalize_backspace_mode(&draft.backspace_mode).to_string(),
-        shell: draft.shell.to_string(),
-        working_directory: draft.working_directory.to_string(),
+        shell: draft.shell.trim().to_string(),
+        working_directory: if draft.working_directory.trim().is_empty() {
+            String::new()
+        } else {
+            expand_home_path(&draft.working_directory)
+                .to_string_lossy()
+                .to_string()
+        },
         enable_sftp: draft.enable_sftp,
         enable_prompt_setup: draft.enable_prompt_setup,
         enable_command_panel: draft.enable_command_panel,
@@ -433,16 +952,19 @@ pub(super) fn wire_session_dialog(
         let session_logs = session_logs.clone();
         window.on_session_dialog_submit(
             move |draft: SessionDraft, persist: bool, connect: bool| {
-                if !is_valid_group_path(&draft.group) {
-                    if let Some(w) = weak.upgrade() {
-                        w.set_dialog_group_invalid(true);
+                let numbers = match validate_session_draft(&draft, connect) {
+                    Ok(numbers) => numbers,
+                    Err(errors) => {
+                        if let Some(w) = weak.upgrade() {
+                            w.set_dialog_errors(errors);
+                        }
+                        return;
                     }
-                    return;
-                }
+                };
                 if let Some(w) = weak.upgrade() {
-                    w.set_dialog_group_invalid(false);
+                    w.set_dialog_errors(SessionDraftErrors::default());
                 }
-                let mut new_session = session_from_draft(&draft);
+                let mut new_session = session_from_draft(&draft, numbers);
 
                 if persist {
                     // Disk copy may strip secrets when save-passwords is off; keep

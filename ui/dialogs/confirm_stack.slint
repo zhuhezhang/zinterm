@@ -1,5 +1,5 @@
 import { Theme } from "../shared/theme.slint";
-import { SessionDialog, SessionDraft } from "session_dialog.slint";
+import { SessionDialog, SessionDraft, SessionDraftErrors } from "session_dialog.slint";
 import { ConfirmDialog } from "confirm_dialog.slint";
 import { MessageDialog } from "../shared/widgets.slint";
 import { OutputRuleItem, AlgorithmOptionRow } from "../types/settings.slint";
@@ -51,7 +51,7 @@ export component ConfirmStack inherits Rectangle {
     in-out property <string> dialog-flow: "None";
     in-out property <bool> dialog-focus-host: false;
     in-out property <string> dialog-group;
-    in-out property <bool> dialog-group-invalid: false;
+    in-out property <SessionDraftErrors> dialog-errors;
     in-out property <string> dialog-host;
     in-out property <string> dialog-id;
     in-out property <string> dialog-key-inline;
@@ -234,7 +234,7 @@ export component ConfirmStack inherits Rectangle {
         draft-key-inline-mode <=> root.dialog-key-inline-mode;
         draft-key-saved-inline <=> root.dialog-key-saved-inline;
         draft-group <=> root.dialog-group;
-        group-invalid <=> root.dialog-group-invalid;
+        errors <=> root.dialog-errors;
         session-groups: root.session-groups;
         draft-kind <=> root.dialog-kind;
         draft-serial-port <=> root.dialog-serial-port;
