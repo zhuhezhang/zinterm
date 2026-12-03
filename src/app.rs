@@ -66,8 +66,8 @@ use tokio::runtime::Runtime;
 
 use crate::config::{
     group_join, group_parent_path, group_path_segment, is_reserved_session_group,
-    is_valid_group_segment, AuthMethod, ConfigStore, OutputHighlightRule, SaveKind, Secret,
-    Session, SessionKind,
+    is_valid_group_path, is_valid_group_segment, AuthMethod, ConfigStore, OutputHighlightRule,
+    SaveKind, Secret, Session, SessionKind,
 };
 use crate::i18n::t;
 use crate::layout::{LogicalRect, TerminalWheelHit};

@@ -86,7 +86,7 @@ pub(super) fn session_from_draft(draft: &SessionDraft) -> Session {
         key_passphrase,
         private_key,
         last_used: None,
-        group: draft.group.to_string(),
+        group: draft.group.trim().to_string(),
         kind,
         saved_at: 0,
         serial_port: draft.serial_port.to_string(),
@@ -433,6 +433,15 @@ pub(super) fn wire_session_dialog(
         let session_logs = session_logs.clone();
         window.on_session_dialog_submit(
             move |draft: SessionDraft, persist: bool, connect: bool| {
+                if !is_valid_group_path(&draft.group) {
+                    if let Some(w) = weak.upgrade() {
+                        w.set_dialog_group_invalid(true);
+                    }
+                    return;
+                }
+                if let Some(w) = weak.upgrade() {
+                    w.set_dialog_group_invalid(false);
+                }
                 let mut new_session = session_from_draft(&draft);
 
                 if persist {

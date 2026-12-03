@@ -63,6 +63,9 @@ msgstr "可选，重复时加序号"
 msgid "leave empty → root"
 msgstr "留空 → 根目录"
 
+msgid "Group must not start or end with /, contain //, or use default/system"
+msgstr "分组不能以 / 开头或结尾，不能包含 //，也不能使用 default/system"
+
 msgid "leave empty → system default"
 msgstr "留空 → 系统默认"
 

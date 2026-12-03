@@ -68,3 +68,37 @@ pub(crate) fn is_valid_group_segment(segment: &str) -> bool {
     let s = segment.trim();
     !s.is_empty() && !s.contains('/') && !is_reserved_session_group(s)
 }
+
+/// User-entered group path: blank means root; otherwise every `/`-separated
+/// segment must be valid. This rejects leading/trailing separators, repeated
+/// separators, and reserved folder names at any nesting level.
+pub(crate) fn is_valid_group_path(path: &str) -> bool {
+    let path = path.trim();
+    path.is_empty() || path.split('/').all(is_valid_group_segment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_valid_group_path;
+
+    #[test]
+    fn group_paths_require_valid_non_empty_segments() {
+        for valid in ["", "  ", "prod", "prod/web", " prod/web "] {
+            assert!(is_valid_group_path(valid), "expected valid path: {valid:?}");
+        }
+
+        for invalid in [
+            "/prod",
+            "prod/",
+            "prod//web",
+            "default",
+            "prod/System",
+            "prod/ /web",
+        ] {
+            assert!(
+                !is_valid_group_path(invalid),
+                "expected invalid path: {invalid:?}"
+            );
+        }
+    }
+}

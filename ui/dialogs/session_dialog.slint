@@ -97,6 +97,7 @@ export component SessionDialog inherits Rectangle {
     // Legacy flag (kept for bindings); key path / pasted key are echoed as plaintext.
     in-out property <bool> draft-key-saved-inline: false;
     in-out property <string> draft-group;
+    in-out property <bool> group-invalid: false;
     in property <[string]> session-groups;   // existing groups for the dropdown (#179)
     in-out property <string> draft-serial-port;
     in property <[string]> serial-ports;     // OS-enumerated ports for the editable combo
@@ -156,6 +157,7 @@ export component SessionDialog inherits Rectangle {
         if (self.is-open) {
             self.host-missing = false;
             self.serial-port-missing = false;
+            self.group-invalid = false;
             // Edit + saved secret at open → lock for this dialog lifetime.
             self.password-reveal-unlocked = !self.is-editing || self.draft-password == "";
             self.key-passphrase-reveal-unlocked = !self.is-editing || self.draft-key-passphrase == "";
@@ -169,6 +171,7 @@ export component SessionDialog inherits Rectangle {
             self.focus-host-on-open = false;
         }
     }
+    changed draft-group => { self.group-invalid = false; }
     grab-focus-timer := Timer {
         interval: 0ms;
         running: root.grab-focus-pending;
@@ -506,6 +509,18 @@ export component SessionDialog inherits Rectangle {
                             items: root.session-groups;
                             searchable: true;
                             canceled => { root.cancel(); }
+                        }
+
+                        if root.group-invalid: HorizontalLayout {
+                            spacing: 8px * Theme.ui-scale;
+                            Text { width: root.form-label-width; }
+                            Text {
+                                text: @tr("Group must not start or end with /, contain //, or use default/system");
+                                color: Theme.danger;
+                                font-size: Theme.fs-sm;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
                         }
 
                         // ── Local: shell / cwd / encoding ───────────────────────────────

@@ -606,6 +606,7 @@ export component AppWindow inherits Window {
     in-out property <bool> dialog-key-inline-mode: false;
     in-out property <bool> dialog-key-saved-inline: false;
     in-out property <string> dialog-group;
+    in-out property <bool> dialog-group-invalid: false;
     // Existing group names (from Rust) for the dialog's group dropdown (#179).
     in property <[string]> session-groups;
     in-out property <string> dialog-kind: "ssh";
@@ -1276,6 +1277,7 @@ export component AppWindow inherits Window {
         dialog-flow <=> root.dialog-flow;
         dialog-focus-host <=> root.dialog-focus-host;
         dialog-group <=> root.dialog-group;
+        dialog-group-invalid <=> root.dialog-group-invalid;
         dialog-host <=> root.dialog-host;
         dialog-id <=> root.dialog-id;
         dialog-key-inline <=> root.dialog-key-inline;

@@ -63,6 +63,9 @@ msgstr "optional, add number when repeated"
 msgid "leave empty → root"
 msgstr "leave empty → root"
 
+msgid "Group must not start or end with /, contain //, or use default/system"
+msgstr "Group must not start or end with /, contain //, or use default/system"
+
 msgid "leave empty → system default"
 msgstr "leave empty → system default"
 
