@@ -261,7 +261,7 @@ export component Welcome inherits Rectangle {
 
                             if !root.compact: PrimaryButton {
                                 text: @tr("+ New session");
-                                clicked => { root.new-session("", false); }
+                                clicked => { root.new-session(root.session-search, true); }
                             }
                         }
                     }
@@ -308,7 +308,7 @@ export component Welcome inherits Rectangle {
 
                         PrimaryButton {
                             text: @tr("+ New session");
-                            clicked => { root.new-session("", false); }
+                            clicked => { root.new-session(root.session-search, true); }
                         }
                     }
                 }
