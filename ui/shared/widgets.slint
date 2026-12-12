@@ -514,7 +514,10 @@ export component EditableCombo inherits HorizontalLayout {
                 }
                 key-pressed(e) => {
                     if (e.text == Key.Escape) { root.canceled(); accept }
-                    else { reject }
+                    else if (e.text == Key.Tab || e.text == Key.Backtab) {
+                        items-popup.close();
+                        reject
+                    } else { reject }
                 }
 
                 cursor-position-changed(cursor-position) => {

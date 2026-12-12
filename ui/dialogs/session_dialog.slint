@@ -317,7 +317,10 @@ export component SessionDialog inherits Rectangle {
                 }
                 accept
             } else {
-                accept
+                // Let Tab / Shift+Tab reach Slint's native focus traversal.
+                // In particular, do not `accept` here, otherwise it consumes
+                // keyboard focus navigation before TextInput/ComboBox can handle it.
+                reject
             }
         }
         key-released(e) => { accept }
