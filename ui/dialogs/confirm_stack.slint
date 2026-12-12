@@ -360,9 +360,18 @@ export component ConfirmStack inherits Rectangle {
         detail: root.hostkey-detail;
         confirm-label: root.hostkey-confirm-label;
         secondary-label: root.hostkey-once-label;
-        confirm => { root.hostkey-accept(); }
-        secondary => { root.hostkey-accept-once(); }
-        cancel => { root.hostkey-reject(); }
+        confirm => {
+            root.hostkey-accept();
+            root.terminal-focus-seq += 1;
+        }
+        secondary => {
+            root.hostkey-accept-once();
+            root.terminal-focus-seq += 1;
+        }
+        cancel => {
+            root.hostkey-reject();
+            root.terminal-focus-seq += 1;
+        }
     }
     // (extracted) CredentialPrompt
     CredentialPrompt {
