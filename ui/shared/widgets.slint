@@ -681,13 +681,7 @@ export component BorderedLineInput inherits Rectangle {
     callback edited(string);
     callback accepted(string);
     callback key-pressed(KeyEvent) -> EventResult;
-    // Mirrors the inner TextInput so callers can clear chrome on blur.
-    out property <bool> has-focus: input.has-focus;
 
-    public function select-all() { input.select-all(); }
-    public function copy() { input.copy(); }
-    public function paste() { input.paste(); }
-    public function clear-selection() { input.clear-selection(); }
     // Prefer this over synchronous TextInput.focus() — same deferred path as
     // auto-focus, so layout/IME are ready first.
     public function focus-input() { root.focus-pending = true; }
@@ -709,6 +703,12 @@ export component BorderedLineInput inherits Rectangle {
     border-color: input.has-focus ? Theme.accent : root.idle-border;
     background: Theme.bg-root;
     clip: true;
+
+    // Expose TextInput editing operations to composite callers (SFTP toolbar).
+    public function select-all() { input.select-all(); }
+    public function copy() { input.copy(); }
+    public function paste() { input.paste(); }
+    public function clear-selection() { input.clear-selection(); }
 
     init => { root.focus-pending = root.auto-focus; }
     changed focus-request => {
@@ -787,6 +787,8 @@ export component BorderedLineInput inherits Rectangle {
         font-size: root.font-size;
         vertical-alignment: center;
     }
+
+    out property <bool> has-focus: input.has-focus;
 }
 
 // --- BorderedTextArea ------------------------------------------------------
@@ -794,6 +796,9 @@ export component BorderedLineInput inherits Rectangle {
 export component BorderedTextArea inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
+    in property <bool> auto-focus: false;
+    in property <int> focus-request: 0;
+    property <int> focus-request-seen: 0;
     in property <length> area-height: 100px * Theme.ui-scale;
     in property <length> font-size: Theme.fs-sm;
     in property <string> font-family: Theme.font-mono;
@@ -802,10 +807,31 @@ export component BorderedTextArea inherits Rectangle {
     callback edited(string);
     callback key-pressed(KeyEvent) -> EventResult;
 
-    public function focus-input() { input.focus(); }
     public function set-selection-offsets(start: int, end: int) { input.set-selection-offsets(start, end); }
     public function cut() { input.cut(); }
     public function cursor-position-byte-offset() -> int { return input.cursor-position-byte-offset; }
+
+    property <bool> focus-pending: false;
+
+    public function focus-input() { root.focus-pending = true; }
+
+    init => { root.focus-pending = root.auto-focus; }
+
+    changed focus-request => {
+        if (root.focus-request != root.focus-request-seen) {
+            root.focus-request-seen = root.focus-request;
+            root.focus-pending = true;
+        }
+    }
+
+    focus-timer := Timer {
+        interval: 0ms;
+        running: root.focus-pending;
+        triggered => {
+            root.focus-pending = false;
+            input.focus();
+        }
+    }
 
     horizontal-stretch: 1;
     height: root.area-height;
