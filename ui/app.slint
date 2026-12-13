@@ -105,6 +105,11 @@ export component AppWindow inherits Window {
     // App version string, injected from Rust (env!("CARGO_PKG_VERSION")).
     in property <string> app-version;
     in-out property <bool> download-open: false;  // download manager popup
+    changed download-open => {
+        if (!root.download-open) {
+            root.terminal-focus-seq += 1;
+        }
+    }
     in-out property <bool> settings-open: false;  // settings menu popup
     in-out property <length> download-anchor-x: 0px;
     in-out property <length> settings-anchor-x: 0px;
