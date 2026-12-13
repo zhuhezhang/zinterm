@@ -233,6 +233,7 @@ pub(super) fn wire_terminal_ops(
                 .unwrap_or(true);
             let weak = weak.clone();
             let tab_id = tab_id.to_string();
+            let bufs_paste = bufs.clone();
             std::thread::spawn(move || {
                 match arboard::Clipboard::new().and_then(|mut cb| cb.get_text()) {
                     Ok(text) => {
@@ -240,9 +241,10 @@ pub(super) fn wire_terminal_ops(
                         if text.contains(['\r', '\n']) && (confirm_multiline || force_review) {
                             let large = paste_requires_large_review(&text);
                             let preview = text.clone();
+                            let tab_id_confirm = tab_id.clone();
                             let _ = slint::invoke_from_event_loop(move || {
                                 if let Some(w) = weak.upgrade() {
-                                    w.set_paste_confirm_tab(tab_id.into());
+                                    w.set_paste_confirm_tab(tab_id_confirm.into());
                                     w.set_paste_confirm_text(text.into());
                                     w.set_paste_confirm_preview(preview.into());
                                     w.set_paste_confirm_large(large);
@@ -251,7 +253,18 @@ pub(super) fn wire_terminal_ops(
                             });
                         } else {
                             let bytes = encode_pasted_text(&text, bracketed);
-                            let _ = sender.send(SessionCommand::RawInput(bytes));
+                            let tab_id = tab_id.clone();
+                            let bufs = bufs_paste.clone();
+                            let weak = weak.clone();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(h) = term_buf(&bufs, &tab_id) {
+                                    h.lock().unwrap().view_offset = 0;
+                                }
+                                if let Some(w) = weak.upgrade() {
+                                    rebuild_tab_display(&w, &bufs, &tab_id);
+                                }
+                                let _ = sender.send(SessionCommand::RawInput(bytes));
+                            });
                         }
                     }
                     Err(e) => tracing::warn!("paste_from_clipboard: clipboard error: {}", e),
@@ -276,6 +289,10 @@ pub(super) fn wire_terminal_ops(
             let Some(w) = weak.upgrade() else { return };
             let text = w.get_paste_confirm_text().to_string();
             let bracketed = terminal_uses_bracketed_paste(&bufs_paste, tab_id.as_str());
+            if let Some(h) = term_buf(&bufs_paste, tab_id.as_str()) {
+                h.lock().unwrap().view_offset = 0;
+            }
+            rebuild_tab_display(&w, &bufs_paste, tab_id.as_str());
             let _ = sender.send(SessionCommand::RawInput(encode_pasted_text(
                 &text, bracketed,
             )));
